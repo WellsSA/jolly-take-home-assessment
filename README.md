@@ -138,6 +138,20 @@ GET /events?employee_id=<uuid>&type=clock_in&limit=20
 
 ---
 
+## Postman Collection
+
+A ready-to-use Postman collection is included at the root of the project:
+
+```
+jolly-reward-engine.postman_collection.json
+```
+
+**To import:** open Postman → **Import** → select the file above.
+
+The collection covers every endpoint, organized into folders (`Health`, `Employees`, `Rules`, `Events`), and ships with a `baseUrl` collection variable set to `http://localhost:3001`. All requests that depend on a specific ID use `{{employeeId}}` or `{{ruleId}}` variables — set them after running the list requests.
+
+---
+
 ## Full Demo Flow (cURL)
 
 ### 1. Create rules
