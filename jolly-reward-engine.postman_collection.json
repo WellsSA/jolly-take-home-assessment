@@ -1,0 +1,588 @@
+{
+  "info": {
+    "name": "Jolly Reward Engine",
+    "description": "Complete API collection for the Jolly Reward Engine. Start the server with `npm run dev` before running requests.\n\nSuggested flow:\n1. GET /employees → copy an id to the `employeeId` variable\n2. POST /rules (any variant) → rule id is saved automatically\n3. POST /events/ingest → watch balances update\n4. GET /employees/:id → see grants and new balance",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001",
+      "type": "string"
+    },
+    {
+      "key": "ruleId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "employeeId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"status\":\"ok\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Employees",
+      "item": [
+        {
+          "name": "List all employees",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const employees = pm.response.json();",
+                  "if (employees.length > 0) {",
+                  "  pm.collectionVariables.set('employeeId', employees[0].id);",
+                  "  console.log('employeeId set to', employees[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/employees",
+              "host": ["{{baseUrl}}"],
+              "path": ["employees"]
+            }
+          }
+        },
+        {
+          "name": "Get employee by id (with grants & events)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/employees/{{employeeId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["employees", "{{employeeId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rules",
+      "item": [
+        {
+          "name": "List all rules",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/rules",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules"]
+            }
+          }
+        },
+        {
+          "name": "List active rules only",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/rules?active=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules"],
+              "query": [
+                { "key": "active", "value": "true" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get rule by id",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/rules/{{ruleId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules", "{{ruleId}}"]
+            }
+          }
+        },
+        {
+          "name": "Create rule — leaf (correct clock-in method)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const rule = pm.response.json();",
+                  "if (rule.id) {",
+                  "  pm.collectionVariables.set('ruleId', rule.id);",
+                  "  console.log('ruleId set to', rule.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rules",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Correct clock-in method\",\n  \"description\": \"+10 pts for clocking in with the correct method\",\n  \"event_type\": \"clock_in\",\n  \"condition\": {\n    \"field\": \"metadata.correct_method\",\n    \"op\": \"==\",\n    \"value\": true\n  },\n  \"points\": 10,\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Create rule — leaf (on-time clock-in)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const rule = pm.response.json();",
+                  "if (rule.id) pm.collectionVariables.set('ruleId', rule.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rules",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"On-time clock-in\",\n  \"description\": \"+15 pts for clocking in on or before scheduled start\",\n  \"event_type\": \"clock_in\",\n  \"condition\": {\n    \"field\": \"metadata.on_time\",\n    \"op\": \"==\",\n    \"value\": true\n  },\n  \"points\": 15,\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Create rule — compound AND (correct method + on time)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const rule = pm.response.json();",
+                  "if (rule.id) pm.collectionVariables.set('ruleId', rule.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rules",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Perfect clock-in bonus\",\n  \"description\": \"+20 pts when both correct method AND on-time\",\n  \"event_type\": \"clock_in\",\n  \"condition\": {\n    \"and\": [\n      { \"field\": \"metadata.correct_method\", \"op\": \"==\", \"value\": true },\n      { \"field\": \"metadata.on_time\", \"op\": \"==\", \"value\": true }\n    ]\n  },\n  \"points\": 20,\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Create rule — compound OR (either condition qualifies)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const rule = pm.response.json();",
+                  "if (rule.id) pm.collectionVariables.set('ruleId', rule.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rules",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Clock-out engagement\",\n  \"description\": \"+5 pts for clocking out on time OR with correct method\",\n  \"event_type\": \"clock_out\",\n  \"condition\": {\n    \"or\": [\n      { \"field\": \"metadata.on_time\", \"op\": \"==\", \"value\": true },\n      { \"field\": \"metadata.correct_method\", \"op\": \"==\", \"value\": true }\n    ]\n  },\n  \"points\": 5,\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Create rule — note_added (has documentation)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const rule = pm.response.json();",
+                  "if (rule.id) pm.collectionVariables.set('ruleId', rule.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rules",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Note added\",\n  \"description\": \"+5 pts for adding any visit note\",\n  \"event_type\": \"note_added\",\n  \"condition\": {\n    \"field\": \"metadata.has_documentation\",\n    \"op\": \"==\",\n    \"value\": true\n  },\n  \"points\": 5,\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Create rule — llm_judge (helpful note)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const rule = pm.response.json();",
+                  "if (rule.id) pm.collectionVariables.set('ruleId', rule.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rules",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Helpful visit note (LLM)\",\n  \"description\": \"+25 pts when the visit note is judged helpful by an LLM. Requires OPENAI_API_KEY.\",\n  \"event_type\": \"note_added\",\n  \"condition\": {\n    \"field\": \"metadata.note_text\",\n    \"op\": \"llm_judge\",\n    \"value\": \"Is this visit note detailed and helpful for care continuity?\"\n  },\n  \"points\": 25,\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Update rule — change points",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rules/{{ruleId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules", "{{ruleId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"points\": 30\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Update rule — deactivate",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rules/{{ruleId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules", "{{ruleId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Update rule — reactivate",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rules/{{ruleId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules", "{{ruleId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Delete rule",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/rules/{{ruleId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["rules", "{{ruleId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Events",
+      "item": [
+        {
+          "name": "List events (all)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["events"]
+            }
+          }
+        },
+        {
+          "name": "List events — filter by employee",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events?employee_id={{employeeId}}&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["events"],
+              "query": [
+                { "key": "employee_id", "value": "{{employeeId}}" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List events — filter by type",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/events?type=clock_in&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["events"],
+              "query": [
+                { "key": "type", "value": "clock_in" },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ingest — clock_in (correct method + on time)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "ingest"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"id\": \"11111111-1111-1111-1111-111111111111\",\n      \"employee_id\": \"{{employeeId}}\",\n      \"type\": \"clock_in\",\n      \"timestamp\": \"2024-06-01T09:00:00.000Z\",\n      \"metadata\": {\n        \"visit_id\": \"aaaa0001-0000-0000-0000-000000000001\",\n        \"correct_method\": true,\n        \"on_time\": true\n      }\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Ingest — clock_in (correct method only, NOT on time)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "ingest"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"id\": \"22222222-2222-2222-2222-222222222222\",\n      \"employee_id\": \"{{employeeId}}\",\n      \"type\": \"clock_in\",\n      \"timestamp\": \"2024-06-02T09:30:00.000Z\",\n      \"metadata\": {\n        \"visit_id\": \"aaaa0002-0000-0000-0000-000000000002\",\n        \"correct_method\": true,\n        \"on_time\": false\n      }\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Ingest — clock_out",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "ingest"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"id\": \"33333333-3333-3333-3333-333333333333\",\n      \"employee_id\": \"{{employeeId}}\",\n      \"type\": \"clock_out\",\n      \"timestamp\": \"2024-06-01T17:00:00.000Z\",\n      \"metadata\": {\n        \"visit_id\": \"aaaa0001-0000-0000-0000-000000000001\",\n        \"on_time\": true\n      }\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Ingest — note_added (short, LLM likely to reject)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "ingest"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"id\": \"44444444-4444-4444-4444-444444444444\",\n      \"employee_id\": \"{{employeeId}}\",\n      \"type\": \"note_added\",\n      \"timestamp\": \"2024-06-01T17:05:00.000Z\",\n      \"metadata\": {\n        \"visit_id\": \"aaaa0001-0000-0000-0000-000000000001\",\n        \"has_documentation\": true,\n        \"note_text\": \"ok\"\n      }\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Ingest — note_added (detailed, LLM likely to approve)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "ingest"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"id\": \"55555555-5555-5555-5555-555555555555\",\n      \"employee_id\": \"{{employeeId}}\",\n      \"type\": \"note_added\",\n      \"timestamp\": \"2024-06-02T17:05:00.000Z\",\n      \"metadata\": {\n        \"visit_id\": \"aaaa0002-0000-0000-0000-000000000002\",\n        \"has_documentation\": true,\n        \"note_text\": \"Patient was alert and cooperative throughout the visit. Vitals were stable: BP 120/80, HR 72. Medication administered as scheduled. Patient reported mild discomfort which was addressed. Follow-up scheduled in 7 days.\"\n      }\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Ingest — batch (multiple events, same employee)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "ingest"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"id\": \"66666666-6666-6666-6666-666666666661\",\n      \"employee_id\": \"{{employeeId}}\",\n      \"type\": \"clock_in\",\n      \"timestamp\": \"2024-06-10T08:55:00.000Z\",\n      \"metadata\": {\n        \"correct_method\": true,\n        \"on_time\": true\n      }\n    },\n    {\n      \"id\": \"66666666-6666-6666-6666-666666666662\",\n      \"employee_id\": \"{{employeeId}}\",\n      \"type\": \"note_added\",\n      \"timestamp\": \"2024-06-10T09:10:00.000Z\",\n      \"metadata\": {\n        \"has_documentation\": true,\n        \"note_text\": \"Patient showed significant improvement compared to last visit. All observations documented.\"\n      }\n    },\n    {\n      \"id\": \"66666666-6666-6666-6666-666666666663\",\n      \"employee_id\": \"{{employeeId}}\",\n      \"type\": \"clock_out\",\n      \"timestamp\": \"2024-06-10T17:00:00.000Z\",\n      \"metadata\": {\n        \"on_time\": true\n      }\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Ingest — idempotency check (repeat previous event)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "ingest"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"id\": \"11111111-1111-1111-1111-111111111111\",\n      \"employee_id\": \"{{employeeId}}\",\n      \"type\": \"clock_in\",\n      \"timestamp\": \"2024-06-01T09:00:00.000Z\",\n      \"metadata\": {\n        \"correct_method\": true,\n        \"on_time\": true\n      }\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Ingest — validation error (missing employee_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "ingest"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"id\": \"77777777-7777-7777-7777-777777777777\",\n      \"type\": \"clock_in\",\n      \"timestamp\": \"2024-06-01T09:00:00.000Z\",\n      \"metadata\": {}\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
